@@ -1,129 +1,21 @@
 import { MINI } from './constants.mjs';
+import {
+	MODE_SLASH,
+	MODE_TEXT,
+	MODE_WHITESPACE,
+	MODE_TAGNAME,
+	MODE_COMMENT,
+	MODE_PROP_SET,
+	MODE_PROP_APPEND,
+	CHILD_APPEND,
+	CHILD_RECURSE,
+	TAG_SET,
+	PROPS_ASSIGN,
+	PROP_SET
+} from './opcodes.mjs';
 
-const MODE_SLASH = 0;
-const MODE_TEXT = 1;
-const MODE_WHITESPACE = 2;
-const MODE_TAGNAME = 3;
-const MODE_COMMENT = 4;
-const MODE_PROP_SET = 5;
-const MODE_PROP_APPEND = 6;
-
-const CHILD_APPEND = 0;
-const CHILD_RECURSE = 2;
-const TAG_SET = 3;
-const PROPS_ASSIGN = 4;
-const PROP_SET = MODE_PROP_SET;
-const PROP_APPEND = MODE_PROP_APPEND;
-
-// Turn a result of a build(...) call into a tree that is more
-// convenient to analyze and transform (e.g. Babel plugins).
-// For example:
-// 	treeify(
-//		build`<div href="1${a}" ...${b}><${x} /></div>`,
-//		[X, Y, Z]
-//	)
-// returns:
-// 	{
-// 		tag: 'div',
-//		props: [ { href: ["1", X] }, Y ],
-// 		children: [ { tag: Z, props: [], children: [] } ]
-// 	}
-export const treeify = (built, fields) => {
-	const _treeify = built => {
-		let tag = '';
-		let currentProps = null;
-		const props = [];
-		const children = [];
-
-		for (let i = 1; i < built.length; i++) {
-			const type = built[i++];
-			const value = built[i] ? fields[built[i++]-1] : built[++i];
-
-			if (type === TAG_SET) {
-				tag = value;
-			}
-			else if (type === PROPS_ASSIGN) {
-				props.push(value);
-				currentProps = null;
-			}
-			else if (type === PROP_SET) {
-				if (!currentProps) {
-					currentProps = Object.create(null);
-					props.push(currentProps);
-				}
-				currentProps[built[++i]] = [value];
-			}
-			else if (type === PROP_APPEND) {
-				currentProps[built[++i]].push(value);
-			}
-			else if (type === CHILD_RECURSE) {
-				children.push(_treeify(value));
-			}
-			else if (type === CHILD_APPEND) {
-				children.push(value);
-			}
-		}
-
-		return { tag, props, children };
-	};
-	const { children } = _treeify(built);
-	return children.length > 1 ? children : children[0];
-};
-
-export const evaluate = (h, built, fields, args) => {
-	let tmp;
-
-	// `build()` used the first element of the operation list as
-	// temporary workspace. Now that `build()` is done we can use
-	// that space to track whether the current element is "dynamic"
-	// (i.e. it or any of its descendants depend on dynamic values).
-	built[0] = 0;
-
-	for (let i = 1; i < built.length; i++) {
-		const type = built[i++];
-
-		// Set `built[0]`'s appropriate bits if this element depends on a dynamic value.
-		const value = built[i] ? ((built[0] |= type ? 1 : 2), fields[built[i++]]) : built[++i];
-
-		if (type === TAG_SET) {
-			args[0] = value;
-		}
-		else if (type === PROPS_ASSIGN) {
-			args[1] = Object.assign(args[1] || {}, value);
-		}
-		else if (type === PROP_SET) {
-			(args[1] = args[1] || {})[built[++i]] = value;
-		}
-		else if (type === PROP_APPEND) {
-			args[1][built[++i]] += (value + '');
-		}
-		else if (type) { // type === CHILD_RECURSE
-			// Set the operation list (including the staticness bits) as
-			// `this` for the `h` call.
-			tmp = h.apply(value, evaluate(h, value, fields, ['', null]));
-			args.push(tmp);
-
-			if (value[0]) {
-				// Set the 2nd lowest bit it the child element is dynamic.
-				built[0] |= 2;
-			}
-			else {
-				// Rewrite the operation list in-place if the child element is static.
-				// The currently evaluated piece `CHILD_RECURSE, 0, [...]` becomes
-				// `CHILD_APPEND, 0, tmp`.
-				// Essentially the operation list gets optimized for potential future
-				// re-evaluations.
-				built[i-2] = CHILD_APPEND;
-				built[i] = tmp;
-			}
-		}
-		else { // type === CHILD_APPEND
-			args.push(value);
-		}
-	}
-
-	return args;
-};
+export { treeify } from './treeify.mjs';
+export { evaluate } from './evaluate.mjs';
 
 export const build = function(statics) {
 	const fields = arguments;

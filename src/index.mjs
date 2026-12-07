@@ -12,18 +12,16 @@
  */
 
 import { MINI } from './constants.mjs';
-import { build, evaluate } from './build.mjs';
-
-const CACHES = new Map();
+import { build } from './build.mjs';
+import { treeify } from './treeify.mjs';
+import { evaluate } from './evaluate.mjs';
+import { cache } from './cache.mjs';
 
 const regular = function(statics) {
-	let tmp = CACHES.get(this);
-	if (!tmp) {
-		tmp = new Map();
-		CACHES.set(this, tmp);
-	}
-	tmp = evaluate(this, tmp.get(statics) || (tmp.set(statics, tmp = build(statics)), tmp), arguments, []);
-	return tmp.length > 1 ? tmp : tmp[0];
+	const built = cache(this, statics, build);
+	const result = evaluate(this, built, arguments, []);
+	return result.length > 1 ? result : result[0];
 };
 
+export { build, treeify, evaluate };
 export default MINI ? build : regular;

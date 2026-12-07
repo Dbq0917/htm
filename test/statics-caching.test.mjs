@@ -26,6 +26,30 @@ describe('htm', () => {
 		expect(a).toBe(b);
 	});
 
+	test('should pin a whole static template after the first scan', () => {
+		const x = () => html`<div><span>a</span></div>`;
+		const a = x();
+		const b = x();
+		expect(a).toBe(b);
+		expect(a.children[0]).toBe(b.children[0]);
+	});
+
+	test('should keep shared templates separate for each render function', () => {
+		const otherH = (tag, props, ...children) => ({ tag, props, children, other: true });
+		const otherHtml = htm.bind(otherH);
+		const render = html => html`<div><span>a</span></div>`;
+
+		const a = render(html);
+		const b = render(otherHtml);
+		const c = render(html);
+
+		expect(a).toEqual({ tag: 'div', props: null, children: [{ tag: 'span', props: null, children: ['a'] }] });
+		expect(b).toEqual({ tag: 'div', props: null, children: [{ tag: 'span', props: null, children: ['a'], other: true }], other: true });
+		expect(c).toBe(a);
+		expect(c.children[0]).toBe(a.children[0]);
+		expect(b.children[0]).not.toBe(a.children[0]);
+	});
+
 	test('should have a different cache for each h', () => {
 		let tmp = htm.bind(() => 1);
 		const x = () => tmp`<div>a</div>`;
